@@ -1,4 +1,4 @@
-import { searchPath } from './routes.js';
+import { searchPath, routeInfo } from './routes.js';
 import { parsePage } from './parser.js';
 const ORIGIN = 'https://tooniboy.xyz';
 const categories = { anime: '/category/anime/', hindi: '/category/language/hindi-language/', cartoon: '/category/cartoon/', movies: '/category/movies/' };
@@ -37,18 +37,29 @@ export async function handleRequest(req) {
     if (p === '/ping' || p === '/') return json({success:true,source:ORIGIN,port});
     if (p === '/api/v1/home') { const data = await fetchPage('/home'); return json({success:true,data:{catalogue:data.catalogue,episodes:data.episodes}}); }
     if (p === '/api/v1/page' || p === '/api/v1/embeds') {
-      const data = await fetchPage(q.get('path') || '/home');
+      let targetPath = q.get('path') || '/home';
+      if (q.has('season')) {
+        const season = Number(q.get('season'));
+        if (!Number.isInteger(season) || season < 1 || season > 500)
+          throw new RequestError(400, 'season must be an integer between 1 and 500');
+        const info = routeInfo(targetPath, ORIGIN);
+        if (!info || (info.kind !== 'series' && info.kind !== 'season'))
+          throw new RequestError(400, 'season requires a series path');
+        targetPath = `/series/${info.slug}/season/${season}`;
+      }
+      const data = await fetchPage(targetPath);
       return json({success:true,data:p.endsWith('/embeds') ? data.iframes : data,note:'Static HTML only. iframe URLs are unverified; empty results are possible.'});
     }
     if (p === '/api/v1/search') {
       const page = Number(q.get('page') ?? 1);
-      const path = searchPath(q.get('q'), page);
       const kind = q.get('kind') || 'all';
-      if (!path || !['all','movie','series'].includes(kind))
+      const path = searchPath(q.get('q'), page, kind);
+      if (!path)
         throw new RequestError(400, 'Supply q, page 1-100 and kind all, movie or series.');
       const result = await fetchPage(path);
       const data = result.titles.filter(item => kind === 'all' || item.kind === kind);
-      return json({success:true,page,count:data.length,data});
+      const { totalPages, hasNextPage } = result.pagination;
+      return json({success:true,page,totalPages,hasNextPage,count:data.length,data});
     }
     const category = p.replace('/api/v1/','');
     if (!Object.hasOwn(categories,category) || p !== `/api/v1/${category}`) return json({success:false,error:'Unknown endpoint'},404);
@@ -57,7 +68,8 @@ export async function handleRequest(req) {
     const path = page === 1 ? categories[category] : `${categories[category].replace(/\/$/,'')}?page=${page}&type=all`;
     const result = await fetchPage(path);
     const data = result.catalogue.filter(x => !/^random/i.test(x.section));
-    return json({success:true,category,page,count:data.length,data});
+    const { totalPages, hasNextPage } = result.pagination;
+    return json({success:true,category,page,totalPages,hasNextPage,count:data.length,data});
   } catch (e) { return json({success:false,error:e instanceof RequestError?e.message:'Unexpected scraper error'},e instanceof RequestError?e.status:500); }
 }
 
