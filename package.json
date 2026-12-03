@@ -1,0 +1,1 @@
+{"name":"tooniboy-scraper","version":"1.0.0","private":true,"type":"module","scripts":{"dev":"bun --hot index.js","start":"bun index.js","test":"bun test"},"dependencies":{"cheerio":"^1.1.2"}}

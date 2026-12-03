@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "bunVersion": "1.x",
+  "rewrites": [
+    { "source": "/", "destination": "/api/scraper" },
+    { "source": "/ping", "destination": "/api/scraper" },
+    { "source": "/api/v1/:endpoint", "destination": "/api/scraper?_tooniboy_endpoint=:endpoint" }
+  ]
+}
